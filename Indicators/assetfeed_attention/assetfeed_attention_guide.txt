@@ -18,14 +18,17 @@ identifier   The asset to look up, for example BTC or AAPL. Leave it empty to ta
              BTC/USDT, BTCUSDT and BTCUSD all give BTC.
 days         How many days of history to load. AssetFeed has windows of 7, 30 and 90 days; the smallest one that
              covers your number is used.
+refreshHours Hours between two refreshes, from 1 to 24 (default 6). The numbers are per day, so refreshing
+             more often adds nothing.
 
 How to read it
 - The numbers are per day (UTC). On an intraday chart every bar of a day shows that day's value, so the line is a step.
 - Mentions: a bar well above its neighbours means the asset suddenly got a lot of attention.
 - Mood: above 60 is bullish, below 40 is bearish, in between is neutral. On a day with too few posts to tell,
   the last known reading is kept. Bars before the loaded window sit at 50.
-- Data is refreshed every 15 minutes, the same rhythm at which AssetFeed updates its counts. Each indicator
-  on a chart makes one AssetFeed request per refresh.
+- Today's bar is a day in progress, so it can sit lower than the finished days until the day ends (UTC).
+- Data is refreshed every 6 hours by default (setting refreshHours). Each indicator on a chart makes one
+  AssetFeed request per refresh.
 
 If the window stays flat
 - Open the browser console: the indicator writes a line starting with [AssetFeed] that says what is wrong
