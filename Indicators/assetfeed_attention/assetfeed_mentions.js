@@ -46,6 +46,12 @@ registerIndicator("assetfeed_mentions", "Crowd attention: posts mentioning the c
   required: true,
   type: PARAMETER_TYPE.INTEGER,
   range: [7, 90]
+}, {
+  name: "refreshHours",
+  value: 6,
+  required: false,
+  type: PARAMETER_TYPE.INTEGER,
+  range: [1, 24]
 }],
 [{
   name: DATA_NAME.TIME,
@@ -64,7 +70,7 @@ function (context) { // Init()
   if (typeof window.assetfeedAttention == "undefined") {
     window.assetfeedAttention = {
       apiBase: "https://api.assetfeed.com/api/v2",
-      refreshMs: 15 * 60 * 1000, // AssetFeed refreshes its counts every 15 minutes
+      defaultRefreshHours: 6, // the numbers are per day, so a few hours between requests is plenty
       allowedDays: [7, 30, 90],
       quotes: ["USDT", "USDC", "USD", "BUSD", "FDUSD", "TUSD", "DAI", "EUR", "GBP", "JPY", "BTC", "ETH", "BNB"],
       entries: {},
@@ -83,6 +89,12 @@ function (context) { // Init()
           }
         }
         return s
+      },
+      // Hours between two requests, as milliseconds: whole hours from 1 to 24, 6 when the setting is missing or odd.
+      refreshFor: function (hours) {
+        var h = Math.round(Number(hours))
+        if (!isFinite(h) || h < 1 || h > 24) h = this.defaultRefreshHours
+        return h * 60 * 60 * 1000
       },
       // The API accepts 7, 30 or 90 days only: take the smallest window that covers what was asked for.
       windowFor: function (days) {
@@ -174,10 +186,17 @@ function (context) { // Init()
   var typed = String(getIndiParameter(context, "identifier") || "").trim()
   var identifier = typed != "" ? typed : af.coinFromSymbol(getChartSymbolNameByContext(context))
   var days = af.windowFor(getIndiParameter(context, "days"))
+  var refreshMs = af.refreshFor(getIndiParameter(context, "refreshHours"))
 
   af.charts = af.charts || {}
   af.timers = af.timers || {}
   var slot = chartHandle + "-mentions"
+
+  // Init can run again for the same chart; stop the old timer first so the requests never pile up.
+  if (af.timers[slot]) {
+    clearInterval(af.timers[slot])
+    delete af.timers[slot]
+  }
 
   if (apiKey == "") {
     console.warn("[AssetFeed] Enter your AssetFeed API key in the indicator settings (free key: https://assetfeed.com/api).")
@@ -192,7 +211,7 @@ function (context) { // Init()
   af.load(assetClass, identifier, "mentions", days, apiKey)
   af.timers[slot] = setInterval(function () {
     af.load(assetClass, identifier, "mentions", days, apiKey)
-  }, af.refreshMs)
+  }, refreshMs)
 },
 function (context) { // Deinit()
   var af = window.assetfeedAttention
