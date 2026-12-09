@@ -1,0 +1,34 @@
+AssetFeed crowd attention and mood (two indicators)
+
+assetfeed_mentions  How many posts mention the chart's asset each day (histogram).
+assetfeed_mood      How bullish those posts are, from the AssetFeed sentiment index
+                    (line, 0 = very bearish, 100 = very bullish, dashed line = neutral 50).
+
+Both show up in a separate window under the chart, so a spike of attention sits right below the candles.
+
+Setup
+1. Install assetfeed_mentions and/or assetfeed_mood from the extensions tab.
+2. Get an AssetFeed API key at https://assetfeed.com/api (a free key is enough to try it).
+3. Add the indicator to a chart and paste the key into the "apiKey" setting.
+
+Settings
+apiKey       Your AssetFeed API key. It is sent only to api.assetfeed.com, in the Authorization: Bearer header.
+assetClass   crypto (default), stock, etf, forex or commodity.
+identifier   The asset to look up, for example BTC or AAPL. Leave it empty to take it from the chart symbol:
+             BTC/USDT, BTCUSDT and BTCUSD all give BTC.
+days         How many days of history to load. AssetFeed has windows of 7, 30 and 90 days; the smallest one that
+             covers your number is used.
+
+How to read it
+- The numbers are per day (UTC). On an intraday chart every bar of a day shows that day's value, so the line is a step.
+- Mentions: a bar well above its neighbours means the asset suddenly got a lot of attention.
+- Mood: above 60 is bullish, below 40 is bearish, in between is neutral. On a day with too few posts to tell,
+  the last known reading is kept. Bars before the loaded window sit at 50.
+- Data is refreshed every 15 minutes, the same rhythm at which AssetFeed updates its counts. Each indicator
+  on a chart makes one AssetFeed request per refresh.
+
+If the window stays flat
+- Open the browser console: the indicator writes a line starting with [AssetFeed] that says what is wrong
+  (no key, key refused, usage limit reached, asset not found, no connection).
+
+AssetFeed data is informational, not investment advice.
