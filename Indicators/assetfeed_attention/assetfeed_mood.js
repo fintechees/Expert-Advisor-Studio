@@ -52,7 +52,7 @@ registerIndicator("assetfeed_mood", "Crowd mood: AssetFeed sentiment index of th
   range: [7, 90]
 }, {
   name: "refreshHours",
-  value: 6,
+  value: 8,
   required: false,
   type: PARAMETER_TYPE.INTEGER,
   range: [1, 24]
@@ -79,7 +79,7 @@ function (context) { // Init()
   if (typeof window.assetfeedAttention == "undefined") {
     window.assetfeedAttention = {
       apiBase: "https://api.assetfeed.com/api/v2",
-      defaultRefreshHours: 6, // the numbers are per day, so a few hours between requests is plenty
+      defaultRefreshHours: 8, // the numbers are per day, so a few hours between requests is plenty
       allowedDays: [7, 30, 90],
       quotes: ["USDT", "USDC", "USD", "BUSD", "FDUSD", "TUSD", "DAI", "EUR", "GBP", "JPY", "BTC", "ETH", "BNB"],
       entries: {},
