@@ -1,11 +1,11 @@
 // Crowd mood: AssetFeed sentiment index of the chart's asset, 0 bearish to 100 bullish
-// AssetFeed (https://assetfeed.com) counts how often an asset is talked about and scores how bullish the posts are.
-// Needs an AssetFeed API key (a free key is enough to try it): https://assetfeed.com/api
+// AssetFeed (https://assetfeed.com?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=Expert-Advisor-Studio) counts how often an asset is talked about and scores how bullish the posts are.
+// Needs an AssetFeed API key: https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=Expert-Advisor-Studio
 // Guide: assetfeed_attention_guide.txt
 //
 // Disclaimer: we are not affiliated with Fintechee; AssetFeed data is informational, not investment advice.
 
-registerIndicator("assetfeed_mood", "Crowd mood: AssetFeed sentiment index of the chart's asset, 0 bearish to 100 bullish(v1.00)", function (context) {
+registerIndicator("assetfeed_mood", "Crowd mood: AssetFeed sentiment index of the chart's asset, 0 bearish to 100 bullish(v1.01)", function (context) {
   var af = window.assetfeedAttention
   if (typeof af == "undefined") return // Init() has not run
   var times = getDataInput(context, 0)
@@ -15,7 +15,7 @@ registerIndicator("assetfeed_mood", "Crowd mood: AssetFeed sentiment index of th
   var chartHandle = getChartHandleByContext(context)
   var state = af.charts && af.charts[chartHandle + "-mood"]
   var entry = state ? af.entries[state.key] : null
-  var values = af.valuesForBars(times, entry ? entry.map : {}, "mood")
+  var values = af.valuesForBars(times, entry ? entry.map : {})
 
   // The data arrives after the indicator starts, and the numbers of past bars can change when it does,
   // so every tick rewrites all bars. The work is one lookup per bar.
@@ -34,7 +34,7 @@ registerIndicator("assetfeed_mood", "Crowd mood: AssetFeed sentiment index of th
   range: null
 }, {
   name: "assetClass",
-  value: "crypto",
+  value: "auto",
   required: true,
   type: PARAMETER_TYPE.STRING,
   range: null
@@ -46,13 +46,13 @@ registerIndicator("assetfeed_mood", "Crowd mood: AssetFeed sentiment index of th
   range: null
 }, {
   name: "days",
-  value: 30,
+  value: 7,
   required: true,
   type: PARAMETER_TYPE.INTEGER,
-  range: [7, 90]
+  range: [3, 365]
 }, {
   name: "refreshHours",
-  value: 8,
+  value: 24,
   required: false,
   type: PARAMETER_TYPE.INTEGER,
   range: [1, 24]
@@ -64,7 +64,7 @@ registerIndicator("assetfeed_mood", "Crowd mood: AssetFeed sentiment index of th
 [{
   name: "mood",
   visible: true,
-  renderType: RENDER_TYPE.LINE,
+  renderType: RENDER_TYPE.HISTOGRAM, // a line would draw a day without a number at 0
   color: "orange"
 }, {
   name: "neutral",
@@ -79,8 +79,10 @@ function (context) { // Init()
   if (typeof window.assetfeedAttention == "undefined") {
     window.assetfeedAttention = {
       apiBase: "https://api.assetfeed.com/api/v2",
-      defaultRefreshHours: 8, // the numbers are per day, so a few hours between requests is plenty
-      allowedDays: [7, 30, 90],
+      defaultRefreshHours: 24, // the numbers are per day, one request a day is enough
+      allowedDays: [3, 7, 14, 30, 90, 180, 365], // the ranges the API has; how far a key reaches depends on the key
+      fiat: ["USD", "EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD", "CNY", "CNH", "HKD", "SGD", "SEK", "NOK", "DKK", "PLN", "TRY", "ZAR", "MXN"],
+      metals: { XAU: "gold", XAG: "silver", XPT: "platinum", XPD: "palladium" },
       quotes: ["USDT", "USDC", "USD", "BUSD", "FDUSD", "TUSD", "DAI", "EUR", "GBP", "JPY", "BTC", "ETH", "BNB"],
       entries: {},
       // "BTC/USDT", "BTCUSDT" and "BTCUSD" give BTC; "ETH/BTC" gives ETH.
@@ -99,13 +101,30 @@ function (context) { // Init()
         }
         return s
       },
-      // Hours between two requests, as milliseconds: whole hours from 1 to 24, 6 when the setting is missing or odd.
+      // Which asset a symbol stands for when assetClass is "auto" (or forex / commodity and the name is a pair):
+      // "EUR/USD" is the forex pair EUR-USD, "XAU/USD" is the commodity gold, anything else is a coin.
+      assetFor: function (assetClass, symbolName) {
+        var letters = String(symbolName || "").trim().toUpperCase().replace(/[\/_-]/g, "")
+        var base = letters.slice(0, 3)
+        var quote = letters.slice(3)
+        var isPair = letters.length == 6 && this.fiat.indexOf(quote) >= 0
+        var auto = assetClass == "auto"
+        if ((auto || assetClass == "commodity") && isPair && this.metals[base]) {
+          return { assetClass: "commodity", identifier: this.metals[base] }
+        }
+        if ((auto || assetClass == "forex") && isPair && this.fiat.indexOf(base) >= 0) {
+          return { assetClass: "forex", identifier: base + "-" + quote }
+        }
+        if (auto || assetClass == "crypto") return { assetClass: "crypto", identifier: this.coinFromSymbol(symbolName) }
+        return { assetClass: assetClass, identifier: String(symbolName || "").trim() }
+      },
+      // Hours between two requests, as milliseconds: whole hours from 1 to 24, 24 when the setting is missing or odd.
       refreshFor: function (hours) {
         var h = Math.round(Number(hours))
         if (!isFinite(h) || h < 1 || h > 24) h = this.defaultRefreshHours
         return h * 60 * 60 * 1000
       },
-      // The API accepts 7, 30 or 90 days only: take the smallest window that covers what was asked for.
+      // The smallest range of the API that covers what was asked for.
       windowFor: function (days) {
         var d = Number(days)
         for (var i = 0; i < this.allowedDays.length; i++) {
@@ -126,21 +145,13 @@ function (context) { // Init()
         }
         return map
       },
-      // One value per bar. mentions: 0 on a day with none. mood: the last known reading is carried
-      // forward over a day with too few posts, and the bars before the loaded window sit at 50 (neutral).
-      valuesForBars: function (times, dayMap, kind) {
+      // One value per bar. A bar whose day has no number (before the loaded days, after the newest one, or a day
+      // with too few posts for a mood) stays null, so nothing is drawn there. 0 means AssetFeed counted 0.
+      valuesForBars: function (times, dayMap) {
         var out = []
-        var last = kind == "mood" ? 50 : 0
         for (var i = 0; i < times.length; i++) {
           var day = this.dayOf(times[i])
-          if (Object.prototype.hasOwnProperty.call(dayMap, day)) {
-            last = dayMap[day]
-            out.push(last)
-          } else if (kind == "mood") {
-            out.push(last)
-          } else {
-            out.push(0)
-          }
+          out.push(Object.prototype.hasOwnProperty.call(dayMap, day) ? dayMap[day] : null)
         }
         return out
       },
@@ -155,35 +166,106 @@ function (context) { // Init()
           headers: { "Authorization": "Bearer " + apiKey, "Accept": "application/json" }
         }
       },
+      // The answer is kept in the browser, so a reload or a new chart does not ask again. The API key is not stored.
+      readCache: function (key) {
+        try {
+          return JSON.parse(window.localStorage.getItem("assetfeed:" + key))
+        } catch (e) {
+          return null
+        }
+      },
+      writeCache: function (key, value) {
+        try {
+          window.localStorage.setItem("assetfeed:" + key, JSON.stringify(value))
+        } catch (e) {} // no storage: the copy in memory is still used
+      },
+      // Shows a problem on the screen, so an empty window is never left unexplained. The two indicators usually
+      // hit the same problem at the same moment: one popup is enough then.
+      told: {},
+      tell: function (message) {
+        console.warn("[AssetFeed] " + message)
+        if (Date.now() - (this.told[message] || 0) < 10 * 1000) return
+        this.told[message] = Date.now()
+        if (typeof popupWarningMessage == "function") popupWarningMessage(message)
+      },
+      // What to say when AssetFeed refuses a request.
+      refusal: function (status, body, assetClass, identifier, days) {
+        var error = (body && body.error) || {}
+        if (status == 401) return "AssetFeed: the API key was not accepted, check the apiKey setting."
+        if (status == 403 && error.code == "tier_restricted") {
+          return "AssetFeed: this key does not include " + days + " days, set days to 7 or another shorter range."
+        }
+        if (status == 403) return "AssetFeed: this account cannot use the API right now, check it on assetfeed.com."
+        if (status == 429 && (error.code == "rate_limited" || error.code == "too_many_invalid_keys")) {
+          return "AssetFeed: too many requests just now, try again later."
+        }
+        if (status == 429) {
+          var until = error.resets_at ? " Try again after " + String(error.resets_at).slice(0, 10) + ", or use another key." : " Try again later, or use another key."
+          return "AssetFeed: this key has no requests left for now." + until
+        }
+        if (status == 422 || status == 404) {
+          return "AssetFeed: no mention data for " + assetClass + " " + identifier + ", check the assetClass and identifier settings."
+        }
+        return "AssetFeed: the request failed with status " + status + ", try again later."
+      },
+      // An answer without a single number draws nothing, so say why.
+      tellIfEmpty: function (map, identifier, kind) {
+        for (var day in map) return
+        this.tell(kind == "index"
+          ? "AssetFeed: too few posts about " + identifier + " in these days to show a mood."
+          : "AssetFeed: no numbers for " + identifier + " in these days.")
+      },
       // Loads one series into entries[key]; entries[key].map is read by the indicator on its next tick.
-      load: function (assetClass, identifier, kind, days, apiKey) {
+      load: function (assetClass, identifier, kind, days, apiKey, maxAgeMs) {
         var self = this
         var key = this.key(assetClass, identifier, kind, days)
-        var entry = this.entries[key] = this.entries[key] || { map: {}, status: "loading", message: "" }
+        var entry = this.entries[key]
+        if (!entry) {
+          var saved = this.readCache(key)
+          entry = this.entries[key] = saved && saved.map
+            ? { map: saved.map, at: saved.at, status: "ok", message: "" }
+            : { map: {}, at: 0, status: "new", message: "" }
+        }
+        if (entry.pending) return entry.pending
+        var age = Date.now() - entry.at
+        // The five minutes of slack let the refresh timer through.
+        if (entry.status == "ok" && age < maxAgeMs - 5 * 60 * 1000) {
+          this.tellIfEmpty(entry.map, identifier, kind)
+          return Promise.resolve()
+        }
+        // After an error, wait an hour before trying the same key again.
+        if (entry.status == "error" && entry.apiKey == apiKey && age < 60 * 60 * 1000) {
+          this.tell(entry.message)
+          return Promise.resolve()
+        }
         var req = this.request(assetClass, identifier, kind, days, apiKey)
 
-        return fetch(req.url, { method: "GET", headers: req.headers }).then(function (res) {
+        var done = function (status, message) {
+          entry.status = status
+          entry.message = message
+          entry.apiKey = apiKey
+          entry.at = Date.now()
+          entry.pending = null
+          if (status == "error") self.tell(message)
+        }
+
+        entry.pending = fetch(req.url, { method: "GET", headers: req.headers }).then(function (res) {
           return res.json().catch(function () { return null }).then(function (body) {
-            if (res.status == 401) {
-              entry.status = "error"; entry.message = "AssetFeed does not accept this API key"
-            } else if (res.status == 402 || res.status == 429) {
-              entry.status = "error"; entry.message = "AssetFeed usage limit is reached"
-            } else if (res.status == 422 || res.status == 404) {
-              entry.status = "error"
-              entry.message = (body && body.error && body.error.message) || "AssetFeed has no mention data for " + identifier
-            } else if (!res.ok || !body || body.success === false || !body.data || !body.data.series) {
-              entry.status = "error"; entry.message = "AssetFeed answered with status " + res.status
+            if (!res.ok) {
+              done("error", self.refusal(res.status, body, assetClass, identifier, days))
+            } else if (!body || body.success === false || !body.data || !body.data.series) {
+              done("error", "AssetFeed: the answer could not be read, try again later.")
             } else {
               entry.map = self.toDayMap(body.data.series)
-              entry.status = "ok"; entry.message = ""
+              done("ok", "")
+              self.writeCache(key, { at: entry.at, map: entry.map })
+              self.tellIfEmpty(entry.map, identifier, kind)
             }
-            if (entry.status == "error") console.warn("[AssetFeed] " + identifier + " " + kind + ": " + entry.message)
           })
         }).catch(function (e) {
-          entry.status = "error"
-          entry.message = "Could not reach AssetFeed (" + (e && e.message ? e.message : e) + ")"
-          console.warn("[AssetFeed] " + entry.message)
+          done("error", "AssetFeed: could not connect (" + (e && e.message ? e.message : e) + "), check the connection.")
         })
+        return entry.pending
       }
     }
   }
@@ -191,9 +273,14 @@ function (context) { // Init()
   var af = window.assetfeedAttention
   var chartHandle = getChartHandleByContext(context)
   var apiKey = String(getIndiParameter(context, "apiKey") || "").trim()
-  var assetClass = String(getIndiParameter(context, "assetClass") || "crypto").trim().toLowerCase()
+  var assetClass = String(getIndiParameter(context, "assetClass") || "auto").trim().toLowerCase()
   var typed = String(getIndiParameter(context, "identifier") || "").trim()
-  var identifier = typed != "" ? typed : af.coinFromSymbol(getChartSymbolNameByContext(context))
+  var symbol = typed != "" ? typed : getChartSymbolNameByContext(context)
+  var asset = af.assetFor(assetClass, symbol)
+  // A typed identifier is used as written unless it is a forex or metal pair.
+  if (typed != "" && asset.assetClass == "crypto") asset.identifier = typed
+  assetClass = asset.assetClass
+  var identifier = asset.identifier
   var days = af.windowFor(getIndiParameter(context, "days"))
   var refreshMs = af.refreshFor(getIndiParameter(context, "refreshHours"))
 
@@ -208,18 +295,18 @@ function (context) { // Init()
   }
 
   if (apiKey == "") {
-    console.warn("[AssetFeed] Enter your AssetFeed API key in the indicator settings (free key: https://assetfeed.com/api).")
+    af.tell("AssetFeed: enter your API key in the apiKey setting (how to get one: https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=Expert-Advisor-Studio).")
     return
   }
   if (!identifier) {
-    console.warn("[AssetFeed] Could not tell the asset from the chart symbol; type it in the identifier setting.")
+    af.tell("AssetFeed: could not tell the asset from the chart symbol, type it in the identifier setting.")
     return
   }
 
   af.charts[slot] = { key: af.key(assetClass, identifier, "index", days) }
-  af.load(assetClass, identifier, "index", days, apiKey)
+  af.load(assetClass, identifier, "index", days, apiKey, refreshMs)
   af.timers[slot] = setInterval(function () {
-    af.load(assetClass, identifier, "index", days, apiKey)
+    af.load(assetClass, identifier, "index", days, apiKey, refreshMs)
   }, refreshMs)
 },
 function (context) { // Deinit()
