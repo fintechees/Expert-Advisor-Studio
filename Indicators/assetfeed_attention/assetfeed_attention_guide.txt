@@ -2,36 +2,39 @@ AssetFeed crowd attention and mood (two indicators)
 
 assetfeed_mentions  How many posts mention the chart's asset each day (histogram).
 assetfeed_mood      How bullish those posts are, from the AssetFeed sentiment index
-                    (line, 0 = very bearish, 100 = very bullish, dashed line = neutral 50).
+                    (bars, 0 = very bearish, 100 = very bullish, dashed line = neutral 50).
 
 Both show up in a separate window under the chart, so a spike of attention sits right below the candles.
 
 Setup
 1. Install assetfeed_mentions and/or assetfeed_mood from the extensions tab.
-2. Get an AssetFeed API key at https://assetfeed.com/api (a free key is enough to try it).
+2. Get an AssetFeed API key: https://assetfeed.com/market-data/api?utm_source=github&utm_medium=pr&utm_campaign=integrations&utm_content=Expert-Advisor-Studio
 3. Add the indicator to a chart and paste the key into the "apiKey" setting.
 
 Settings
 apiKey       Your AssetFeed API key. It is sent only to api.assetfeed.com, in the Authorization: Bearer header.
-assetClass   crypto (default), stock, etf, forex or commodity.
+assetClass   auto (default), crypto, stock, etf, forex or commodity. With auto, EUR/USD is read as a forex pair,
+             XAU/USD as gold (XAG, XPT and XPD as silver, platinum and palladium) and anything else as a coin.
+             For stocks and ETFs choose stock or etf.
 identifier   The asset to look up, for example BTC or AAPL. Leave it empty to take it from the chart symbol:
              BTC/USDT, BTCUSDT and BTCUSD all give BTC.
-days         How many days of history to load. AssetFeed has windows of 7, 30 and 90 days; the smallest one that
-             covers your number is used.
-refreshHours Hours between two refreshes, from 1 to 24 (default 8). The numbers are per day, so refreshing
-             more often adds nothing.
+days         How many days to load, default 7. With a key that includes more history, raise it: the API has
+             3, 7, 14, 30, 90, 180 and 365, and a number in between is rounded up.
+refreshHours Hours between two refreshes, from 1 to 24 (default 24). The numbers are per day, so once a day is
+             enough for most charts.
 
 How to read it
-- The numbers are per day (UTC). On an intraday chart every bar of a day shows that day's value, so the line is a step.
+- The numbers are per day (UTC). On an intraday chart every bar of a day shows that day's value.
+- The newest day can be the day before yesterday, because the data can arrive with a delay.
+- An empty place means there is no number for that day: it is older than the loaded days, not published yet,
+  or (mood only) had too few posts to tell. It does not mean zero.
 - Mentions: a bar well above its neighbours means the asset suddenly got a lot of attention.
-- Mood: above 60 is bullish, below 40 is bearish, in between is neutral. On a day with too few posts to tell,
-  the last known reading is kept. Bars before the loaded window sit at 50.
-- Today's bar is a day in progress, so it can sit lower than the finished days until the day ends (UTC).
-- Data is refreshed every 8 hours by default (setting refreshHours). Each indicator on a chart makes one
-  AssetFeed request per refresh.
+- Mood: above 60 is bullish, below 40 is bearish, in between is neutral.
+- Answers are kept in the browser until the next refresh, so reloading the page does not ask AssetFeed again.
 
-If the window stays flat
-- Open the browser console: the indicator writes a line starting with [AssetFeed] that says what is wrong
-  (no key, key refused, usage limit reached, asset not found, no connection).
+If something goes wrong
+- A message on the screen starting with "AssetFeed:" says what happened and what to do: no key or a wrong one,
+  a range the key does not include, no requests left for now, too many requests, asset not found, no connection.
+  The same line is written to the browser console.
 
 AssetFeed data is informational, not investment advice.
